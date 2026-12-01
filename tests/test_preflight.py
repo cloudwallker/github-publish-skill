@@ -61,6 +61,20 @@ class PreflightTests(unittest.TestCase):
     def rules(self, report):
         return {f['rule'] for f in report['findings']}
 
+    def test_cli_summary_preserves_status_and_hides_inventory(self):
+        import sys
+        self.write('demo-candidate.txt', 'demo')
+        args = [sys.executable, str(SCRIPT), 'files', '--root', str(self.root), '--gitleaks', SCANNER]
+        full = subprocess.run(args, capture_output=True, check=True)
+        brief = subprocess.run([*args, '--summary'], capture_output=True, check=True)
+        summary = json.loads(brief.stdout)
+        self.assertEqual(summary['fingerprint'], json.loads(full.stdout)['fingerprint'])
+        self.assertEqual(summary['inventory_count'], 1)
+        self.assertNotIn(b'demo-candidate', brief.stdout)
+        changed = subprocess.run([*args, '--summary', '--expect-fingerprint', 'mismatch'], capture_output=True)
+        self.assertEqual(changed.returncode, 2)
+        self.assertEqual(json.loads(changed.stdout)['finding_counts'], {'snapshot-changed': 1})
+
     def test_safe_product_and_skill_files_are_retained_without_mutation(self):
         for name in ['README.md', 'docs/user-guide.md', 'SKILL.md', 'agents/openai.yaml',
                      'references/api.md', 'scripts/run.py']:
