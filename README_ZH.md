@@ -124,3 +124,5 @@ python scripts/preflight.py files --root ../demo-project --gitleaks gitleaks
 由 [@cloudwallker](https://github.com/cloudwallker) 维护。贡献时请保持中英文文档一致，使用合成测试数据，并保留合法贡献者及来源署名。工作流参考来源见对应指南。
 
 测试套件需要 Git、Gitleaks，以及用于图像测试样本的 [Pillow](https://pillow.readthedocs.io/en/stable/installation.html)。准备好依赖后运行 `python -m unittest discover -s tests -v`；指定可信扫描器的方法见[本地测试说明](references/preflight.md#本地测试)。测试用例覆盖暂存区快照、历史问题、归档、脱敏、指纹变化和人工复核边界。
+
+对任意预检范围添加 `--summary`，可在日志中只记录审核状态、指纹、清单数量和各规则命中数，省略具体路径。扫描范围和退出码与完整报告一致。

@@ -479,6 +479,7 @@ def main():
     parser.add_argument('--base', help='Fetched remote commit SHA; EMPTY only for a new remote branch')
     parser.add_argument('--head', default='HEAD')
     parser.add_argument('--gitleaks', default='gitleaks', help='Executable name or trusted absolute path')
+    parser.add_argument('--summary', action='store_true', help='Emit status, fingerprint and counts without file paths')
     parser.add_argument('--expect-fingerprint', help='Fail if audited content/refs changed since prior run')
     args = parser.parse_args()
     try:
@@ -493,6 +494,14 @@ def main():
         result = {'version': 1, 'status': 'incomplete', 'findings': [{'rule': 'invalid-input', 'severity': 'incomplete', 'path': ''}]}
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    if args.summary:
+        counts = {}
+        for finding in result['findings']:
+            rule = finding['rule']
+            counts[rule] = counts.get(rule, 0) + 1
+        result = {'version': result['version'], 'scope': args.scope, 'status': result['status'],
+                  'fingerprint': result.get('fingerprint'), 'inventory_count': len(result.get('inventory', [])),
+                  'finding_counts': counts, 'reviewed_count': len(result.get('reviewed', []))}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result['status'] == 'pass' else 2 if result['status'] == 'incomplete' else 1
 
