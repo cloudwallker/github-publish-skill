@@ -61,6 +61,19 @@ class PreflightTests(unittest.TestCase):
     def rules(self, report):
         return {f['rule'] for f in report['findings']}
 
+    def test_piped_manifest_is_explicit_and_fails_closed_on_null_or_invalid_json(self):
+        self.write('public.txt', 'Safe sample')
+        self.write('other.txt', 'Other sample')
+        cmd = [os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+               '--manifest', '-', '--gitleaks', SCANNER]
+        result = subprocess.run(cmd, input=b'["public.txt"]', capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([item['path'] for item in json.loads(result.stdout)['inventory']], ['public.txt'])
+        for invalid in [b'null', b'{', b'{}']:
+            result = subprocess.run(cmd, input=invalid, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(json.loads(result.stdout)['status'], 'incomplete')
+
     def test_safe_product_and_skill_files_are_retained_without_mutation(self):
         for name in ['README.md', 'docs/user-guide.md', 'SKILL.md', 'agents/openai.yaml',
                      'references/api.md', 'scripts/run.py']:
