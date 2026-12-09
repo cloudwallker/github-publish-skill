@@ -474,7 +474,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scope', choices=['files', 'staged', 'commits'])
     parser.add_argument('--root', required=True)
-    parser.add_argument('--manifest', help='UTF-8 JSON array of exact relative file paths; files scope only')
+    parser.add_argument('--manifest', help='UTF-8 JSON array of exact relative file paths; use - for stdin (files scope only)')
     parser.add_argument('--review', help='Content-hash-bound manual review records, stored outside project')
     parser.add_argument('--base', help='Fetched remote commit SHA; EMPTY only for a new remote branch')
     parser.add_argument('--head', default='HEAD')
@@ -484,7 +484,11 @@ def main():
     try:
         def read_json(path):
             return json.loads(Path(path).read_text(encoding='utf-8-sig')) if path else None
-        result = audit(args.root, args.scope, read_json(args.manifest), args.base, args.head,
+        manifest = (json.loads(sys.stdin.buffer.read().decode('utf-8-sig'))
+                    if args.manifest == '-' else read_json(args.manifest))
+        if args.manifest is not None and not isinstance(manifest, list):
+            raise ValueError('Manifest must be an array')
+        result = audit(args.root, args.scope, manifest, args.base, args.head,
                        args.gitleaks, read_json(args.review))
         if args.expect_fingerprint and args.expect_fingerprint != result['fingerprint']:
             result['findings'].append({'rule': 'snapshot-changed', 'severity': 'incomplete', 'path': ''})

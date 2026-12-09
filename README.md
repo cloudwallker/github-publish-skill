@@ -124,3 +124,9 @@ Audit limits include 20 MiB per file, 256 MiB per audit, 1,000 entries per archi
 Maintained by [@cloudwallker](https://github.com/cloudwallker). Keep English and Chinese documentation aligned, use synthetic test data, and preserve legitimate contributor and source attribution. Workflow source references are listed in the relevant guides.
 
 The test suite requires Git, Gitleaks, and [Pillow](https://pillow.readthedocs.io/en/stable/installation.html) for the image fixture. With those available, run `python -m unittest discover -s tests -v`; see the [test setup](references/preflight.md#本地测试) to select a trusted scanner. Test cases cover index snapshots, historical findings, archives, redaction, fingerprint changes, and review boundaries.
+
+Pass an exact file selection through standard input. Invalid JSON and null manifests stop the audit.
+
+```console
+python -c "import json; print(json.dumps(['README.md']))" | python scripts/preflight.py files --root . --manifest -
+```
