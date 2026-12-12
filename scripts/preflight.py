@@ -470,11 +470,27 @@ def audit(root, scope='files', manifest=None, base=None, head='HEAD', gitleaks='
     return Auditor(root, scope, manifest, base, head, gitleaks, review).run()
 
 
+def parse_input(text):
+    """Reject ambiguous review records before any audit or review decision."""
+    def unique_fields(pairs):
+        data = {}
+        for key, value in pairs:
+            if key in data:
+                raise ValueError('Duplicate JSON field')
+            data[key] = value
+        return data
+
+    def reject_constant(_):
+        raise ValueError('Non-standard JSON number')
+
+    return json.loads(text, object_pairs_hook=unique_fields, parse_constant=reject_constant)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scope', choices=['files', 'staged', 'commits'])
     parser.add_argument('--root', required=True)
-    parser.add_argument('--manifest', help='UTF-8 JSON array of exact relative file paths; files scope only')
+    parser.add_argument('--manifest', help='UTF-8 JSON array of exact relative file paths; use - for stdin (files scope only)')
     parser.add_argument('--review', help='Content-hash-bound manual review records, stored outside project')
     parser.add_argument('--base', help='Fetched remote commit SHA; EMPTY only for a new remote branch')
     parser.add_argument('--head', default='HEAD')
@@ -484,13 +500,20 @@ def main():
     args = parser.parse_args()
     try:
         def read_json(path):
-            return json.loads(Path(path).read_text(encoding='utf-8-sig')) if path else None
-        result = audit(args.root, args.scope, read_json(args.manifest), args.base, args.head,
-                       args.gitleaks, read_json(args.review))
-        if args.expect_fingerprint and args.expect_fingerprint != result['fingerprint']:
+            return parse_input(Path(path).read_text(encoding='utf-8-sig')) if path is not None else None
+        manifest = (parse_input(sys.stdin.buffer.read().decode('utf-8-sig'))
+                    if args.manifest == '-' else read_json(args.manifest))
+        if args.manifest is not None and not isinstance(manifest, list):
+            raise ValueError('Manifest must be an array')
+        review = read_json(args.review)
+        if args.review is not None and not isinstance(review, dict):
+            raise ValueError('Review must be an object')
+        result = audit(args.root, args.scope, manifest, args.base, args.head,
+                       args.gitleaks, review)
+        if args.expect_fingerprint is not None and args.expect_fingerprint != result['fingerprint']:
             result['findings'].append({'rule': 'snapshot-changed', 'severity': 'incomplete', 'path': ''})
             result['status'] = 'incomplete'
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         result = {'version': 1, 'status': 'incomplete', 'findings': [{'rule': 'invalid-input', 'severity': 'incomplete', 'path': ''}]}
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')

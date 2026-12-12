@@ -125,4 +125,14 @@ Maintained by [@cloudwallker](https://github.com/cloudwallker). Keep English and
 
 The test suite requires Git, Gitleaks, and [Pillow](https://pillow.readthedocs.io/en/stable/installation.html) for the image fixture. With those available, run `python -m unittest discover -s tests -v`; see the [test setup](references/preflight.md#本地测试) to select a trusted scanner. Test cases cover index snapshots, historical findings, archives, redaction, fingerprint changes, and review boundaries.
 
+Pass an exact file selection through standard input. Invalid JSON and null manifests stop the audit.
+
+```console
+python -c "import json; print(json.dumps(['README.md']))" | python scripts/preflight.py files --root . --manifest -
+```
+
+An explicitly empty `--expect-fingerprint` fails the audit. Empty manifest or review paths, null review documents and deeply nested JSON return an `incomplete` report with exit code 2.
+
+The CLI rejects duplicate JSON fields, even in nested review records, and nonstandard numbers such as `NaN`. Such input returns `incomplete` with exit code 2 without echoing field contents.
+
 Use `--summary` on any preflight scope to log the audit status, fingerprint, inventory size and counts per finding rule without listing paths. The full scan and exit codes are identical.

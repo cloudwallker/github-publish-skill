@@ -125,4 +125,14 @@ python scripts/preflight.py files --root ../demo-project --gitleaks gitleaks
 
 测试套件需要 Git、Gitleaks，以及用于图像测试样本的 [Pillow](https://pillow.readthedocs.io/en/stable/installation.html)。准备好依赖后运行 `python -m unittest discover -s tests -v`；指定可信扫描器的方法见[本地测试说明](references/preflight.md#本地测试)。测试用例覆盖暂存区快照、历史问题、归档、脱敏、指纹变化和人工复核边界。
 
+文件清单可以通过标准输入传入。无效 JSON 和 null 清单会终止检查。
+
+```console
+python -c "import json; print(json.dumps(['README.md']))" | python scripts/preflight.py files --root . --manifest -
+```
+
+显式传入空的 `--expect-fingerprint` 会导致检查失败。清单或复核路径为空、复核文档为 null、JSON 嵌套过深时，工具会返回 `incomplete` 报告和退出码 2。
+
+清单和复核记录中若含重复 JSON 字段或 `NaN` 等非标准数值，命令行会返回 `incomplete` 和退出码 2。嵌套对象也会检查，报告不回显字段内容。
+
 对任意预检范围添加 `--summary`，可在日志中只记录审核状态、指纹、清单数量和各规则命中数，省略具体路径。扫描范围和退出码与完整报告一致。

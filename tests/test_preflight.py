@@ -61,6 +61,57 @@ class PreflightTests(unittest.TestCase):
     def rules(self, report):
         return {f['rule'] for f in report['findings']}
 
+    def test_piped_manifest_is_explicit_and_fails_closed_on_null_or_invalid_json(self):
+        self.write('public.txt', 'Safe sample')
+        self.write('other.txt', 'Other sample')
+        cmd = [os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+               '--manifest', '-', '--gitleaks', SCANNER]
+        result = subprocess.run(cmd, input=b'["public.txt"]', capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([item['path'] for item in json.loads(result.stdout)['inventory']], ['public.txt'])
+        for invalid in [b'null', b'{', b'{}']:
+            result = subprocess.run(cmd, input=invalid, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(json.loads(result.stdout)['status'], 'incomplete')
+
+    def test_explicit_empty_options_do_not_disable_requested_checks(self):
+        self.write('public.txt', 'Safe sample')
+        review = self.write('review.json', 'null')
+        manifest = self.write('manifest.json', '["public.txt"]')
+        command = [os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+                   '--gitleaks', SCANNER]
+        for args in (['--manifest', ''], ['--manifest', str(manifest), '--review', ''],
+                     ['--manifest', str(manifest), '--review', str(review)],
+                     ['--manifest', str(manifest), '--expect-fingerprint', '']):
+            with self.subTest(args=args):
+                result = subprocess.run(command + args, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(json.loads(result.stdout)['status'], 'incomplete')
+
+    def test_rejects_ambiguous_json_without_echoing_fields(self):
+        self.write('public.txt', 'Safe sample')
+        manifest = self.write('manifest.json', '["public.txt"]')
+        for body in ('{"reviews":null,"reviews":[]}',
+                     '{"reviews":[], "metadata":{"marker":1,"marker":2}}',
+                     '{"reviews":[], "marker": NaN}', '{"reviews":[], "marker": -Infinity}'):
+            review = self.write('review.json', body)
+            result = subprocess.run([os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+                                     '--manifest', str(manifest), '--review', str(review),
+                                     '--gitleaks', SCANNER], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            report = json.loads(result.stdout)
+            self.assertEqual(report['status'], 'incomplete')
+            self.assertIn('invalid-input', self.rules(report))
+            self.assertNotIn(b'marker', result.stdout + result.stderr)
+
+    def test_deeply_nested_manifest_returns_json_failure(self):
+        result = subprocess.run([os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+                                 '--manifest', '-', '--gitleaks', SCANNER],
+                                input=b'[' * 3000 + b']' * 3000, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)['status'], 'incomplete')
+        self.assertNotIn(b'Traceback', result.stderr)
+
     def test_cli_summary_preserves_status_and_hides_inventory(self):
         import sys
         self.write('demo-candidate.txt', 'demo')
