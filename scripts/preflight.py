@@ -470,6 +470,22 @@ def audit(root, scope='files', manifest=None, base=None, head='HEAD', gitleaks='
     return Auditor(root, scope, manifest, base, head, gitleaks, review).run()
 
 
+def parse_input(text):
+    """Reject ambiguous review records before any audit or review decision."""
+    def unique_fields(pairs):
+        data = {}
+        for key, value in pairs:
+            if key in data:
+                raise ValueError('Duplicate JSON field')
+            data[key] = value
+        return data
+
+    def reject_constant(_):
+        raise ValueError('Non-standard JSON number')
+
+    return json.loads(text, object_pairs_hook=unique_fields, parse_constant=reject_constant)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scope', choices=['files', 'staged', 'commits'])
@@ -483,8 +499,8 @@ def main():
     args = parser.parse_args()
     try:
         def read_json(path):
-            return json.loads(Path(path).read_text(encoding='utf-8-sig')) if path is not None else None
-        manifest = (json.loads(sys.stdin.buffer.read().decode('utf-8-sig'))
+            return parse_input(Path(path).read_text(encoding='utf-8-sig')) if path is not None else None
+        manifest = (parse_input(sys.stdin.buffer.read().decode('utf-8-sig'))
                     if args.manifest == '-' else read_json(args.manifest))
         if args.manifest is not None and not isinstance(manifest, list):
             raise ValueError('Manifest must be an array')

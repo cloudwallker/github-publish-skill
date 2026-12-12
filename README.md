@@ -132,3 +132,5 @@ python -c "import json; print(json.dumps(['README.md']))" | python scripts/prefl
 ```
 
 An explicitly empty `--expect-fingerprint` fails the audit. Empty manifest or review paths, null review documents and deeply nested JSON return an `incomplete` report with exit code 2.
+
+The CLI rejects duplicate JSON fields, even in nested review records, and nonstandard numbers such as `NaN`. Such input returns `incomplete` with exit code 2 without echoing field contents.

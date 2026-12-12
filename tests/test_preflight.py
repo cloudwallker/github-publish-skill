@@ -88,6 +88,22 @@ class PreflightTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(json.loads(result.stdout)['status'], 'incomplete')
 
+    def test_rejects_ambiguous_json_without_echoing_fields(self):
+        self.write('public.txt', 'Safe sample')
+        manifest = self.write('manifest.json', '["public.txt"]')
+        for body in ('{"reviews":null,"reviews":[]}',
+                     '{"reviews":[], "metadata":{"marker":1,"marker":2}}',
+                     '{"reviews":[], "marker": NaN}', '{"reviews":[], "marker": -Infinity}'):
+            review = self.write('review.json', body)
+            result = subprocess.run([os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+                                     '--manifest', str(manifest), '--review', str(review),
+                                     '--gitleaks', SCANNER], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            report = json.loads(result.stdout)
+            self.assertEqual(report['status'], 'incomplete')
+            self.assertIn('invalid-input', self.rules(report))
+            self.assertNotIn(b'marker', result.stdout + result.stderr)
+
     def test_deeply_nested_manifest_returns_json_failure(self):
         result = subprocess.run([os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
                                  '--manifest', '-', '--gitleaks', SCANNER],
