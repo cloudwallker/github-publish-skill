@@ -130,3 +130,5 @@ Pass an exact file selection through standard input. Invalid JSON and null manif
 ```console
 python -c "import json; print(json.dumps(['README.md']))" | python scripts/preflight.py files --root . --manifest -
 ```
+
+An explicitly empty `--expect-fingerprint` fails the audit. Empty manifest or review paths, null review documents and deeply nested JSON return an `incomplete` report with exit code 2.

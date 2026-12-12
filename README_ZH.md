@@ -130,3 +130,5 @@ python scripts/preflight.py files --root ../demo-project --gitleaks gitleaks
 ```console
 python -c "import json; print(json.dumps(['README.md']))" | python scripts/preflight.py files --root . --manifest -
 ```
+
+显式传入空的 `--expect-fingerprint` 会导致检查失败。清单或复核路径为空、复核文档为 null、JSON 嵌套过深时，工具会返回 `incomplete` 报告和退出码 2。

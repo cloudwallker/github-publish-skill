@@ -483,17 +483,20 @@ def main():
     args = parser.parse_args()
     try:
         def read_json(path):
-            return json.loads(Path(path).read_text(encoding='utf-8-sig')) if path else None
+            return json.loads(Path(path).read_text(encoding='utf-8-sig')) if path is not None else None
         manifest = (json.loads(sys.stdin.buffer.read().decode('utf-8-sig'))
                     if args.manifest == '-' else read_json(args.manifest))
         if args.manifest is not None and not isinstance(manifest, list):
             raise ValueError('Manifest must be an array')
+        review = read_json(args.review)
+        if args.review is not None and not isinstance(review, dict):
+            raise ValueError('Review must be an object')
         result = audit(args.root, args.scope, manifest, args.base, args.head,
-                       args.gitleaks, read_json(args.review))
-        if args.expect_fingerprint and args.expect_fingerprint != result['fingerprint']:
+                       args.gitleaks, review)
+        if args.expect_fingerprint is not None and args.expect_fingerprint != result['fingerprint']:
             result['findings'].append({'rule': 'snapshot-changed', 'severity': 'incomplete', 'path': ''})
             result['status'] = 'incomplete'
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         result = {'version': 1, 'status': 'incomplete', 'findings': [{'rule': 'invalid-input', 'severity': 'incomplete', 'path': ''}]}
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')

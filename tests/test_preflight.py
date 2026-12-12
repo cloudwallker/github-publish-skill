@@ -74,6 +74,28 @@ class PreflightTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertEqual(json.loads(result.stdout)['status'], 'incomplete')
 
+    def test_explicit_empty_options_do_not_disable_requested_checks(self):
+        self.write('public.txt', 'Safe sample')
+        review = self.write('review.json', 'null')
+        manifest = self.write('manifest.json', '["public.txt"]')
+        command = [os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+                   '--gitleaks', SCANNER]
+        for args in (['--manifest', ''], ['--manifest', str(manifest), '--review', ''],
+                     ['--manifest', str(manifest), '--review', str(review)],
+                     ['--manifest', str(manifest), '--expect-fingerprint', '']):
+            with self.subTest(args=args):
+                result = subprocess.run(command + args, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(json.loads(result.stdout)['status'], 'incomplete')
+
+    def test_deeply_nested_manifest_returns_json_failure(self):
+        result = subprocess.run([os.sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+                                 '--manifest', '-', '--gitleaks', SCANNER],
+                                input=b'[' * 3000 + b']' * 3000, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)['status'], 'incomplete')
+        self.assertNotIn(b'Traceback', result.stderr)
+
     def test_safe_product_and_skill_files_are_retained_without_mutation(self):
         for name in ['README.md', 'docs/user-guide.md', 'SKILL.md', 'agents/openai.yaml',
                      'references/api.md', 'scripts/run.py']:
