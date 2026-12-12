@@ -369,6 +369,22 @@ class PreflightTests(unittest.TestCase):
         (self.root / (token + '.txt')).rename(self.root / (token[:-1] + 'J.txt'))
         self.assertNotEqual(a['fingerprint'], self.audit()['fingerprint'])
 
+    def test_unused_reviews_count_unique_eligible_keys_without_granting_stale_reviews(self):
+        path = 'demo.png'
+        data = b'\x89PNG\r\n\x1a\n'
+        self.write(path, data)
+        item = {'path': path, 'sha256': hashlib.sha256(data).hexdigest(),
+                'rules': ['image-review-required'], 'reason': 'Checked synthetic test header'}
+        stale = dict(item, sha256='0' * 64)
+        review = {'reviews': [item, stale, stale, dict(stale, path='empty', reason=' ')]}
+        report = self.audit(review=review)
+        self.assertEqual(report['unused_review_count'], 1)
+        self.assertEqual(len(report['reviewed']), 1)
+        self.write(path, data + b'changed')
+        changed = self.audit(review=review)
+        self.assertEqual(changed['unused_review_count'], 2)
+        self.assertIn('image-review-required', self.rules(changed))
+
     def test_phone_in_filename_is_redacted_and_requires_review(self):
         phone = '139' + '12345678'
         self.write(phone + '.txt', 'hello')

@@ -134,6 +134,8 @@ class Auditor:
         self.refs = {}
         self.seen = set()
         self.reviewed = []
+        self.unused_reviews = set()
+        self.review_keys = set()
         self.redacted_paths = set()
         self.scan_path_entries = set()
 
@@ -145,12 +147,11 @@ class Auditor:
             item['revision'] = revision
         if line is not None:
             item['line'] = line
-        if severity == 'review' and rule in REVIEWABLE:
-            for entry in self.review.get('reviews', []):
-                if (entry.get('path') == path and entry.get('sha256') == digest
-                        and rule in entry.get('rules', []) and entry.get('reason', '').strip()):
-                    self.reviewed.append(item)
-                    return
+        key = (path, digest, rule)
+        if severity == 'review' and rule in REVIEWABLE and key in self.review_keys:
+            self.unused_reviews.discard(key)
+            self.reviewed.append(item)
+            return
         self.findings.append(item)
 
     def gather_files(self):
@@ -441,6 +442,10 @@ class Auditor:
                         or not all(isinstance(r, str) for r in item.get('rules', []))
                         or not isinstance(item.get('reason'), str)):
                     raise AuditError('invalid-review')
+                if item['reason'].strip():
+                    self.review_keys.update((item['path'], item['sha256'], rule)
+                                            for rule in item['rules'] if rule in REVIEWABLE)
+            self.unused_reviews = self.review_keys.copy()
             entries = self.gather_files() if self.scope == 'files' else self.gather_git()
             for name, data, revision in entries:
                 self.inspect(name, data, revision)
@@ -462,6 +467,7 @@ class Auditor:
         return {'version': 1, 'scope': self.scope, 'status': status,
                 'fingerprint': sha(canonical), 'refs': self.refs,
                 'inventory': self.inventory, 'findings': self.findings, 'reviewed': self.reviewed,
+                'unused_review_count': len(self.unused_reviews),
                 'limits': {'file_bytes': MAX_FILE, 'total_bytes': MAX_TOTAL, 'archive_depth': MAX_DEPTH},
                 'notice': 'Automated content checks only; identity, publication scope, and presentation must also be verified.'}
 
@@ -524,7 +530,8 @@ def main():
             counts[rule] = counts.get(rule, 0) + 1
         result = {'version': result['version'], 'scope': args.scope, 'status': result['status'],
                   'fingerprint': result.get('fingerprint'), 'inventory_count': len(result.get('inventory', [])),
-                  'finding_counts': counts, 'reviewed_count': len(result.get('reviewed', []))}
+                  'finding_counts': counts, 'reviewed_count': len(result.get('reviewed', [])),
+                  'unused_review_count': result.get('unused_review_count')}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result['status'] == 'pass' else 2 if result['status'] == 'incomplete' else 1
 

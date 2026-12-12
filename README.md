@@ -136,3 +136,5 @@ An explicitly empty `--expect-fingerprint` fails the audit. Empty manifest or re
 The CLI rejects duplicate JSON fields, even in nested review records, and nonstandard numbers such as `NaN`. Such input returns `incomplete` with exit code 2 without echoing field contents.
 
 Use `--summary` on any preflight scope to log the audit status, fingerprint, inventory size and counts per finding rule without listing paths. The full scan and exit codes are identical.
+
+Check `unused_review_count` in the audit or `--summary` to spot stale or out-of-scope reviews. It counts distinct eligible path, hash and rule combinations with nonblank reasons that matched no review finding. Check scan completeness first. This diagnostic never clears findings or changes exit codes.
