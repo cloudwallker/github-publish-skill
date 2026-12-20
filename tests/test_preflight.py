@@ -369,6 +369,24 @@ class PreflightTests(unittest.TestCase):
         (self.root / (token + '.txt')).rename(self.root / (token[:-1] + 'J.txt'))
         self.assertNotEqual(a['fingerprint'], self.audit()['fingerprint'])
 
+    def test_current_review_gate_rejects_stale_keys_without_printing_paths(self):
+        import sys
+        self.write('plain.md', 'demo')
+        args = [sys.executable, str(SCRIPT), 'files', '--root', str(self.root),
+                '--gitleaks', SCANNER, '--summary', '--require-current-reviews']
+        self.assertEqual(subprocess.run(args, capture_output=True).returncode, 2)
+        source = self.root.parent / 'reviews.json'
+        args.extend(['--review', str(source)])
+        record = {'path': 'retired.png', 'sha256': '0' * 64, 'rules': ['image-review-required'],
+                  'reason': 'Checked synthetic image'}
+        source.write_text(json.dumps({'reviews': [record]}), encoding='utf-8')
+        stale = subprocess.run(args, capture_output=True)
+        self.assertEqual(stale.returncode, 2)
+        self.assertEqual(json.loads(stale.stdout)['finding_counts'], {'unused-reviews': 1})
+        self.assertNotIn(b'retired.png', stale.stdout)
+        source.write_text(json.dumps({'reviews': []}), encoding='utf-8')
+        self.assertEqual(subprocess.run(args, capture_output=True).returncode, 0)
+
     def test_unused_reviews_count_unique_eligible_keys_without_granting_stale_reviews(self):
         path = 'demo.png'
         data = b'\x89PNG\r\n\x1a\n'

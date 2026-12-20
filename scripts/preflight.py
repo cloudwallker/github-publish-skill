@@ -502,6 +502,8 @@ def main():
     parser.add_argument('--head', default='HEAD')
     parser.add_argument('--gitleaks', default='gitleaks', help='Executable name or trusted absolute path')
     parser.add_argument('--summary', action='store_true', help='Emit status, fingerprint and counts without file paths')
+    parser.add_argument('--require-current-reviews', action='store_true',
+                        help='Require a review file and reject unused review keys, including stale hashes')
     parser.add_argument('--expect-fingerprint', help='Fail if audited content/refs changed since prior run')
     args = parser.parse_args()
     try:
@@ -514,8 +516,13 @@ def main():
         review = read_json(args.review)
         if args.review is not None and not isinstance(review, dict):
             raise ValueError('Review must be an object')
+        if args.require_current_reviews and review is None:
+            raise ValueError('A review file is required')
         result = audit(args.root, args.scope, manifest, args.base, args.head,
                        args.gitleaks, review)
+        if args.require_current_reviews and result.get('unused_review_count'):
+            result['findings'].append({'rule': 'unused-reviews', 'severity': 'incomplete', 'path': ''})
+            result['status'] = 'incomplete'
         if args.expect_fingerprint is not None and args.expect_fingerprint != result['fingerprint']:
             result['findings'].append({'rule': 'snapshot-changed', 'severity': 'incomplete', 'path': ''})
             result['status'] = 'incomplete'
